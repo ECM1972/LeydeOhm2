@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laboratorio Ley de Ohm - CIFP Cerdeño</title>
+    <!-- Tailwind CSS para el diseño -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React y ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel para interpretar el código React en el navegador -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .slider-thumb::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: currentColor;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- ICONOS (SVG Inline para no depender de librerías externas) ---
+        const IconZap = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+        );
+        const IconActivity = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+        );
+        const IconBattery = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect x="1" y="6" width="18" height="12" rx="2" ry="2"></rect><line x1="23" y1="13" x2="23" y2="11"></line></svg>
+        );
+        const IconCheckCircle = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+        );
+        const IconXCircle = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
+        );
+        const IconRotateCcw = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+        );
+
+        // --- COMPONENTE PRINCIPAL ---
+        const App = () => {
+            // Estado Simulador
+            const [voltage, setVoltage] = useState(12);
+            const [resistance, setResistance] = useState(10);
+            const [current, setCurrent] = useState(1.2);
+
+            // Estado Quiz
+            const [question, setQuestion] = useState(null);
+            const [userAnswer, setUserAnswer] = useState('');
+            const [feedback, setFeedback] = useState(null);
+            const [score, setScore] = useState({ correct: 0, total: 0 });
+
+            const canvasRef = useRef(null);
+            const requestRef = useRef();
+
+            // Actualizar cálculo
+            useEffect(() => {
+                const i = voltage / resistance;
+                setCurrent(parseFloat(i.toFixed(3)));
+            }, [voltage, resistance]);
+
+            // Animación Canvas
+            const animate = (time) => {
+                const canvas = canvasRef.current;
+                if (!canvas) return;
+                const ctx = canvas.getContext('2d');
+                const width = canvas.width;
+                const height = canvas.height;
+
+                ctx.clearRect(0, 0, width, height);
+
+                // Circuito
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 4;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                
+                const margin = 40;
+                ctx.beginPath();
+                ctx.roundRect(margin, margin, width - margin * 2, height - margin * 2, 20);
+                ctx.stroke();
+
+                // Batería
+                ctx.fillStyle = '#1e293b'; 
+                ctx.fillRect(margin - 10, height / 2 - 25, 20, 50);
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.moveTo(margin - 5, height / 2 - 20); ctx.lineTo(margin + 5, height / 2 - 20); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(margin - 15, height / 2 + 20); ctx.lineTo(margin + 15, height / 2 + 20); ctx.stroke();
+                
+                ctx.fillStyle = '#ef4444';
+                ctx.font = 'bold 14px sans-serif';
+                ctx.fillText(`${voltage}V`, margin + 15, height / 2);
+
+                // Bombilla / Resistencia
+                const bulbX = width / 2;
+                const bulbY = margin;
+                const brightness = Math.min((current / 2) * 20, 30); 
+                
+                if (current > 0) {
+                    const gradient = ctx.createRadialGradient(bulbX, bulbY, 5, bulbX, bulbY, 20 + brightness * 2);
+                    gradient.addColorStop(0, `rgba(255, 255, 0, ${Math.min(current/2, 1)})`);
+                    gradient.addColorStop(1, 'rgba(255, 255, 0, 0)');
+                    ctx.fillStyle = gradient;
+                    ctx.beginPath();
+                    ctx.arc(bulbX, bulbY, 30 + brightness, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(bulbX - 25, bulbY - 10, 50, 20);
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(bulbX - 20, bulbY);
+                ctx.lineTo(bulbX - 15, bulbY - 8);
+                ctx.lineTo(bulbX - 5, bulbY + 8);
+                ctx.lineTo(bulbX + 5, bulbY - 8);
+                ctx.lineTo(bulbX + 15, bulbY + 8);
+                ctx.lineTo(bulbX + 20, bulbY);
+                ctx.stroke();
+                
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillText(`${resistance}Ω`, bulbX - 15, bulbY + 30);
+
+                // Electrones
+                if (current > 0) {
+                    const speed = current * 2;
+                    const numElectrons = 10;
+                    ctx.fillStyle = '#3b82f6';
+                    
+                    for (let i = 0; i < numElectrons; i++) {
+                        let pos = (i / numElectrons) + (time * speed * 0.0001);
+                        pos = pos % 1;
+
+                        let ex, ey;
+                        const w = width - margin * 2;
+                        const h = height - margin * 2;
+                        
+                        if (pos < 0.35) { 
+                            ex = margin + (pos / 0.35) * w; ey = margin;
+                        } else if (pos < 0.5) { 
+                            ex = width - margin; ey = margin + ((pos - 0.35) / 0.15) * h;
+                        } else if (pos < 0.85) { 
+                            ex = width - margin - ((pos - 0.5) / 0.35) * w; ey = height - margin;
+                        } else { 
+                            ex = margin; ey = height - margin - ((pos - 0.85) / 0.15) * h;
+                        }
+                        
+                        ctx.beginPath();
+                        ctx.arc(ex, ey, 4, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+                requestRef.current = requestAnimationFrame(animate);
+            };
+
+            useEffect(() => {
+                requestRef.current = requestAnimationFrame(animate);
+                return () => cancelAnimationFrame(requestRef.current);
+            }, [voltage, resistance, current]);
+
+            // Lógica Quiz
+            const generateQuestion = () => {
+                setFeedback(null);
+                setUserAnswer('');
+                const types = ['V', 'I', 'R'];
+                const type = types[Math.floor(Math.random() * types.length)];
+                
+                let v, i, r;
+                if (type === 'V') {
+                    i = Math.floor(Math.random() * 5) + 1;
+                    r = Math.floor(Math.random() * 20) + 1;
+                    v = i * r;
+                    setQuestion({ type, given: { I: i, R: r }, answer: v, unit: 'V' });
+                } else if (type === 'I') {
+                    const targetI = [0.5, 1, 2, 4, 5, 10][Math.floor(Math.random() * 6)];
+                    r = Math.floor(Math.random() * 20) + 2;
+                    v = targetI * r;
+                    setQuestion({ type, given: { V: v, R: r }, answer: targetI, unit: 'A' });
+                } else {
+                    const targetR = Math.floor(Math.random() * 50) + 1;
+                    i = Math.floor(Math.random() * 5) + 1;
+                    v = i * targetR;
+                    setQuestion({ type, given: { V: v, I: i }, answer: targetR, unit: 'Ω' });
+                }
+            };
+
+            const checkAnswer = () => {
+                if (!question) return;
+                const userVal = parseFloat(userAnswer.replace(',', '.'));
+                if (isNaN(userVal)) {
+                    setFeedback({ type: 'error', msg: 'Por favor, introduce un número válido.' });
+                    return;
+                }
+                if (Math.abs(userVal - question.answer) < 0.05) {
+                    setFeedback({ type: 'success', msg: '¡Correcto! Muy buen trabajo.' });
+                    setScore(prev => ({ correct: prev.correct + 1, total: prev.total + 1 }));
+                } else {
+                    setFeedback({ type: 'error', msg: `Incorrecto. La respuesta era ${question.answer} ${question.unit}.` });
+                    setScore(prev => ({ ...prev, total: prev.total + 1 }));
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-slate-50 text-slate-800 font-sans p-4 md:p-8">
+                    {/* Header */}
+                    <header className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center mb-8 border-b-4 border-blue-600 pb-4">
+                        <div>
+                            <h1 className="text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+                                <IconZap className="text-yellow-500 w-8 h-8 md:w-10 md:h-10 fill-current" />
+                                Laboratorio Ley de Ohm
+                            </h1>
+                            <p className="text-slate-500 mt-1">Simulador interactivo y resolución de circuitos</p>
+                        </div>
+                        <div className="mt-4 md:mt-0 flex flex-col items-end">
+                            <span className="bg-blue-600 text-white px-4 py-1 rounded-full font-bold shadow-md transform hover:scale-105 transition-transform cursor-default">
+                                CIFP Cerdeño
+                            </span>
+                            <span className="text-xs text-slate-400 mt-1 uppercase tracking-wider font-semibold">Ciclo de Electrónica</span>
+                        </div>
+                    </header>
+
+                    <main className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        {/* Panel Simulador */}
+                        <div className="space-y-6">
+                            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+                                <div className="bg-slate-900 p-4 flex justify-between items-center text-white">
+                                    <h2 className="font-bold text-lg flex items-center gap-2">
+                                        <IconActivity className="w-5 h-5 text-blue-400" />
+                                        Simulador de Circuito
+                                    </h2>
+                                    <div className="text-xs bg-slate-700 px-2 py-1 rounded">V = I · R</div>
+                                </div>
+
+                                <div className="bg-slate-100 flex justify-center p-6 border-b border-slate-200">
+                                    <canvas ref={canvasRef} width={400} height={200} className="w-full max-w-[400px] h-auto bg-white rounded-xl shadow-inner border border-slate-300"></canvas>
+                                </div>
+
+                                <div className="p-6 space-y-8">
+                                    <div>
+                                        <div className="flex justify-between mb-2">
+                                            <label className="font-bold text-red-600 flex items-center gap-2"><IconBattery className="w-5 h-5" /> Voltaje (V)</label>
+                                            <span className="font-mono text-xl font-bold bg-red-100 text-red-700 px-3 py-1 rounded">{voltage} V</span>
+                                        </div>
+                                        <input type="range" min="1" max="24" step="0.5" value={voltage} onChange={(e) => setVoltage(parseFloat(e.target.value))} className="w-full h-3 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-red-600 hover:accent-red-700 transition-all slider-thumb text-red-600" />
+                                    </div>
+                                    <div>
+                                        <div className="flex justify-between mb-2">
+                                            <label className="font-bold text-amber-600 flex items-center gap-2"><IconActivity className="w-5 h-5" /> Resistencia (R)</label>
+                                            <span className="font-mono text-xl font-bold bg-amber-100 text-amber-700 px-3 py-1 rounded">{resistance} Ω</span>
+                                        </div>
+                                        <input type="range" min="1" max="100" step="1" value={resistance} onChange={(e) => setResistance(parseFloat(e.target.value))} className="w-full h-3 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-amber-500 hover:accent-amber-600 transition-all slider-thumb text-amber-500" />
+                                    </div>
+                                    <div className="bg-blue-50 border-l-4 border-blue-500 p-4 rounded-r-lg flex justify-between items-center shadow-sm">
+                                        <div>
+                                            <span className="block text-sm font-semibold text-blue-900 uppercase tracking-wide">Intensidad (I)</span>
+                                            <span className="text-xs text-blue-600">Calculado: {voltage}V ÷ {resistance}Ω</span>
+                                        </div>
+                                        <div className="text-3xl font-mono font-bold text-blue-700">{current} <span className="text-lg">A</span></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2 text-center">
+                                <div className="bg-white p-3 rounded-lg shadow border border-slate-200"><div className="text-xs text-slate-400 font-bold">VOLTAJE</div><div className="font-mono font-bold text-slate-700">V = I · R</div></div>
+                                <div className="bg-white p-3 rounded-lg shadow border border-slate-200"><div className="text-xs text-slate-400 font-bold">INTENSIDAD</div><div className="font-mono font-bold text-slate-700">I = V / R</div></div>
+                                <div className="bg-white p-3 rounded-lg shadow border border-slate-200"><div className="text-xs text-slate-400 font-bold">RESISTENCIA</div><div className="font-mono font-bold text-slate-700">R = V / I</div></div>
+                            </div>
+                        </div>
+
+                        {/* Panel Práctica */}
+                        <div className="space-y-6">
+                            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 h-full flex flex-col">
+                                <div className="bg-gradient-to-r from-blue-600 to-indigo-700 p-6 text-white rounded-t-2xl">
+                                    <h2 className="text-2xl font-bold mb-2">Zona de Práctica</h2>
+                                    <p className="text-blue-100 text-sm">Resuelve problemas aleatorios.</p>
+                                    <div className="flex gap-4 mt-4 text-sm font-mono">
+                                        <div className="bg-white/20 px-3 py-1 rounded">Aciertos: {score.correct}</div>
+                                        <div className="bg-white/20 px-3 py-1 rounded">Total: {score.total}</div>
+                                    </div>
+                                </div>
+
+                                <div className="p-8 flex-1 flex flex-col justify-center">
+                                    {!question ? (
+                                        <div className="text-center space-y-4">
+                                            <div className="w-20 h-20 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-4">
+                                                <IconZap className="w-10 h-10 text-blue-600" />
+                                            </div>
+                                            <h3 className="text-xl font-bold text-slate-800">¿Listo para el desafío?</h3>
+                                            <button onClick={generateQuestion} className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition-colors shadow-lg shadow-blue-200">Comenzar Práctica</button>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-6">
+                                            <div className="flex justify-between items-center border-b pb-4">
+                                                <span className="text-sm font-bold text-slate-400 uppercase">Problema</span>
+                                                <button onClick={generateQuestion} className="text-slate-400 hover:text-blue-600" title="Saltar"><IconRotateCcw className="w-5 h-5" /></button>
+                                            </div>
+                                            <div className="text-center space-y-6">
+                                                <div className="flex justify-center gap-4 md:gap-8">
+                                                    {Object.entries(question.given).map(([key, val]) => (
+                                                        <div key={key} className="bg-slate-50 border border-slate-200 p-4 rounded-xl min-w-[100px]">
+                                                            <div className="text-2xl font-bold text-slate-800">{val} {key === 'R' ? 'Ω' : key === 'V' ? 'V' : 'A'}</div>
+                                                            <div className="text-xs font-bold text-slate-400 mt-1">{key === 'R' ? 'RESISTENCIA' : key === 'V' ? 'VOLTAJE' : 'INTENSIDAD'}</div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                                <div className="font-medium text-lg text-slate-800">Calcula {question.type === 'V' ? 'el Voltaje (V)' : question.type === 'I' ? 'la Intensidad (I)' : 'la Resistencia (R)'}:</div>
+                                            </div>
+                                            <div className="pt-4">
+                                                <div className="relative">
+                                                    <input type="number" value={userAnswer} onChange={(e) => setUserAnswer(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !feedback && checkAnswer()} disabled={feedback !== null} placeholder="Tu respuesta..." className="w-full p-4 text-center text-xl font-mono border-2 border-slate-200 rounded-xl focus:border-blue-500 focus:outline-none transition-colors" />
+                                                    <span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-slate-400">{question.unit}</span>
+                                                </div>
+                                                {!feedback ? (
+                                                    <button onClick={checkAnswer} className="w-full mt-4 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl transition-colors">Comprobar Respuesta</button>
+                                                ) : (
+                                                    <div className={`mt-4 p-4 rounded-xl flex flex-col items-center gap-3 ${feedback.type === 'success' ? 'bg-green-50 text-green-800 border border-green-200' : 'bg-red-50 text-red-800 border border-red-200'}`}>
+                                                        <div className="flex items-center gap-2 text-lg font-bold">
+                                                            {feedback.type === 'success' ? <IconCheckCircle /> : <IconXCircle />}
+                                                            {feedback.type === 'success' ? '¡Correcto!' : 'Incorrecto'}
+                                                        </div>
+                                                        <p>{feedback.msg}</p>
+                                                        <button onClick={generateQuestion} className={`px-6 py-2 rounded-lg font-bold text-white transition-colors ${feedback.type === 'success' ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'}`}>Siguiente Pregunta</button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </main>
+                    <footer className="max-w-6xl mx-auto mt-12 text-center text-slate-400 text-sm py-8 border-t border-slate-200">
+                        <p>© Laboratorio Didáctico de Electrónica - CIFP Cerdeño</p>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
